@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GhostKitchen Grid — Smart Resource Allocation</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0A0B0F;
+    --surface: #111318;
+    --surface2: #181C24;
+    --border: rgba(255,255,255,0.07);
+    --text: #F0F0F0;
+    --muted: #7A8099;
+    --accent: #FF6B35;
+    --accent2: #FFD166;
+    --green: #06D6A0;
+    --red: #EF476F;
+    --blue: #118AB2;
+    --card-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE TEXTURE ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    background-size: 200px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 40px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,11,15,0.92);
+    backdrop-filter: blur(18px);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: 1.15rem; color: var(--text);
+    letter-spacing: -0.02em;
+  }
+  .logo-icon {
+    width: 34px; height: 34px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+  }
+  .logo span { color: var(--accent); }
+  .badge {
+    font-size: 0.68rem; font-weight: 500;
+    background: rgba(255,107,53,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(255,107,53,0.3);
+    padding: 3px 10px; border-radius: 20px;
+    letter-spacing: 0.05em;
+  }
+  nav { display: flex; gap: 6px; }
+  nav button {
+    background: none; border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 0.87rem;
+    color: var(--muted); padding: 8px 16px; border-radius: 8px;
+    transition: all 0.2s;
+  }
+  nav button:hover { color: var(--text); background: var(--surface); }
+  nav button.active { color: var(--accent); background: rgba(255,107,53,0.1); }
+
+  /* ── HERO ── */
+  .hero {
+    position: relative; padding: 80px 40px 60px;
+    text-align: center; overflow: hidden;
+  }
+  .hero-glow {
+    position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+    width: 700px; height: 400px;
+    background: radial-gradient(ellipse, rgba(255,107,53,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero h1 {
+    font-family: 'Syne', sans-serif; font-size: clamp(2.4rem, 5vw, 4rem);
+    font-weight: 800; line-height: 1.1; letter-spacing: -0.03em;
+    position: relative;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p {
+    margin: 18px auto 0; max-width: 560px;
+    color: var(--muted); font-size: 1rem; line-height: 1.7;
+  }
+  .stats-strip {
+    display: flex; justify-content: center; gap: 0;
+    margin: 44px auto 0; max-width: 800px;
+    border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; background: var(--surface);
+  }
+  .stat {
+    flex: 1; padding: 22px 20px; text-align: center;
+    border-right: 1px solid var(--border);
+    position: relative;
+  }
+  .stat:last-child { border-right: none; }
+  .stat-num {
+    font-family: 'Syne', sans-serif; font-size: 1.7rem; font-weight: 800;
+    color: var(--accent2); line-height: 1;
+  }
+  .stat-label { font-size: 0.74rem; color: var(--muted); margin-top: 4px; }
+
+  /* ── TABS ── */
+  .tabs-container { padding: 0 40px; margin-bottom: 32px; }
+  .tabs {
+    display: flex; gap: 4px;
+    background: var(--surface); border-radius: 12px; padding: 5px;
+    width: fit-content; border: 1px solid var(--border);
+  }
+  .tab-btn {
+    background: none; border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 500;
+    color: var(--muted); padding: 9px 20px; border-radius: 8px;
+    transition: all 0.22s; display: flex; align-items: center; gap: 7px;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { background: var(--accent); color: #fff; }
+  .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+
+  /* ── PANEL WRAPPER ── */
+  .panel { display: none; padding: 0 40px 60px; animation: fadeUp 0.3s ease; }
+  .panel.active { display: block; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── GRID ── */
+  .kitchen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }
+
+  /* ── FILTER BAR ── */
+  .filter-bar {
+    display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; align-items: center;
+  }
+  .filter-bar select, .filter-bar input {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 9px 14px; border-radius: 8px;
+    font-family: 'DM Sans', sans-serif; font-size: 0.85rem; cursor: pointer;
+    outline: none; transition: border 0.2s;
+  }
+  .filter-bar select:hover, .filter-bar input:hover { border-color: rgba(255,107,53,0.4); }
+  .filter-label {
+    font-size: 0.78rem; color: var(--muted); font-weight: 500;
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  /* ── KITCHEN CARD ── */
+  .k-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+    transition: transform 0.22s, border-color 0.22s, box-shadow 0.22s;
+    cursor: pointer;
+  }
+  .k-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(255,107,53,0.3);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  .k-thumb {
+    height: 140px; position: relative;
+    display: flex; align-items: flex-end; padding: 12px;
+  }
+  .k-type-badge {
+    font-size: 0.72rem; font-weight: 600;
+    padding: 4px 10px; border-radius: 20px;
+    backdrop-filter: blur(8px);
+    background: rgba(0,0,0,0.5); color: #fff;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .k-body { padding: 18px; }
+  .k-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .k-name { font-family: 'Syne', sans-serif; font-size: 1rem; font-weight: 700; }
+  .k-rating {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 0.8rem; color: var(--accent2);
+    background: rgba(255,209,102,0.1); padding: 3px 8px; border-radius: 6px;
+  }
+  .k-area { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; }
+  .k-equipment { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .eq-badge {
+    font-size: 0.7rem; padding: 3px 9px; border-radius: 6px;
+    background: var(--surface2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .k-footer { display: flex; justify-content: space-between; align-items: center; }
+  .k-price { font-family: 'Syne', sans-serif; font-size: 1.05rem; font-weight: 700; }
+  .k-price span { font-size: 0.78rem; font-weight: 400; color: var(--muted); }
+  .k-avail { font-size: 0.74rem; color: var(--green); display: flex; align-items: center; gap: 5px; }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.4)} }
+  .btn-book {
+    background: var(--accent); color: #fff; border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 600;
+    padding: 8px 18px; border-radius: 8px; transition: all 0.2s;
+  }
+  .btn-book:hover { background: #ff855a; transform: scale(1.03); }
+  .fssai-badge {
+    font-size: 0.68rem; color: var(--green); border: 1px solid rgba(6,214,160,0.3);
+    padding: 2px 8px; border-radius: 4px; margin-bottom: 12px; width: fit-content;
+  }
+
+  /* ── BOOKING PANEL ── */
+  .booking-layout { display: grid; grid-template-columns: 1fr 360px; gap: 24px; }
+  .section-title {
+    font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .section-sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 20px; }
+
+  /* Kitchen selector */
+  .kitchen-selector { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; }
+  .ks-item {
+    padding: 10px 18px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface); cursor: pointer; font-size: 0.84rem;
+    transition: all 0.2s; font-family: 'DM Sans', sans-serif;
+  }
+  .ks-item.selected { border-color: var(--accent); background: rgba(255,107,53,0.1); color: var(--accent); }
+
+  .slot-grid-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .slot-day-header {
+    display: grid; grid-template-columns: 80px repeat(3, 1fr);
+    gap: 6px; margin-bottom: 8px;
+  }
+  .slot-day-header div { font-size: 0.75rem; color: var(--muted); text-align: center; font-weight: 500; }
+  .slot-row { display: grid; grid-template-columns: 80px repeat(3, 1fr); gap: 6px; margin-bottom: 6px; align-items: center; }
+  .slot-time { font-size: 0.75rem; color: var(--muted); }
+  .slot {
+    height: 38px; border-radius: 8px; border: none; cursor: pointer;
+    font-size: 0.75rem; font-weight: 600; transition: all 0.18s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot.available { background: rgba(6,214,160,0.12); color: var(--green); border: 1px solid rgba(6,214,160,0.25); }
+  .slot.available:hover { background: rgba(6,214,160,0.25); transform: scale(1.04); }
+  .slot.selected-slot { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+  .slot.booked { background: var(--surface2); color: var(--muted); cursor: not-allowed; font-size: 0.7rem; }
+  .slot.unavailable { background: var(--surface2); opacity: 0.4; cursor: not-allowed; }
+
+  /* Booking summary */
+  .booking-summary {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px;
+    position: sticky; top: 90px;
+  }
+  .sum-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.87rem; }
+  .sum-row.total {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.05rem;
+    border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px;
+  }
+  .sum-label { color: var(--muted); }
+  .sum-val { color: var(--text); }
+  .sum-val.highlight { color: var(--accent); font-weight: 600; }
+  .btn-confirm {
+    width: 100%; margin-top: 18px;
+    background: linear-gradient(135deg, var(--accent), #ff9f5a);
+    color: #fff; border: none; cursor: pointer;
+    font-family: 'Syne', sans-serif; font-size: 0.95rem; font-weight: 700;
+    padding: 14px; border-radius: 10px; transition: all 0.22s;
+    letter-spacing: 0.01em;
+  }
+  .btn-confirm:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(255,107,53,0.35); }
+  .btn-confirm:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+  .selected-slots-list { min-height: 50px; margin: 10px 0; }
+  .slot-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,107,53,0.12); color: var(--accent);
+    border: 1px solid rgba(255,107,53,0.25);
+    padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; margin: 3px 2px;
+  }
+  .slot-pill button { background: none; border: none; cursor: pointer; color: var(--accent); padding: 0; font-size: 0.9rem; }
+
+  /* ── AI SCHEDULER ── */
+  .ai-layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+  .conf-bars { display: flex; flex-direction: column; gap: 10px; }
+  .conf-row { display: flex; align-items: center; gap: 12px; }
+  .conf-time { font-size: 0.8rem; color: var(--muted); width: 90px; flex-shrink: 0; }
+  .conf-bar-wrap { flex: 1; height: 28px; background: var(--surface2); border-radius: 6px; overflow: hidden; position: relative; }
+  .conf-bar {
+    height: 100%; border-radius: 6px;
+    display: flex; align-items: center; padding-left: 10px;
+    font-size: 0.75rem; font-weight: 600; color: rgba(255,255,255,0.9);
+    transition: width 0.8s cubic-bezier(0.34,1.56,0.64,1);
+    white-space: nowrap;
+  }
+  .conf-pct { font-size: 0.78rem; width: 40px; text-align: right; color: var(--muted); flex-shrink: 0; }
+
+  .revenue-sim {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px;
+  }
+  .slider-wrap { margin: 16px 0; }
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 4px;
+    background: var(--surface2); border-radius: 4px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 20px; height: 20px;
+    border-radius: 50%; background: var(--accent); cursor: pointer;
+    box-shadow: 0 0 0 4px rgba(255,107,53,0.2);
+  }
+  .rev-display {
+    background: linear-gradient(135deg, rgba(255,107,53,0.1), rgba(255,209,102,0.08));
+    border: 1px solid rgba(255,107,53,0.2); border-radius: 10px; padding: 16px; text-align: center;
+    margin-top: 12px;
+  }
+  .rev-big { font-family: 'Syne', sans-serif; font-size: 1.8rem; font-weight: 800; color: var(--accent2); }
+  .rev-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+  .prediction-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    margin-bottom: 16px;
+  }
+  .pred-kitchen { font-family: 'Syne', sans-serif; font-size: 0.95rem; font-weight: 700; margin-bottom: 4px; }
+  .pred-window { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+  .conf-indicator {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.8rem;
+  }
+  .conf-chip {
+    padding: 3px 10px; border-radius: 20px; font-weight: 600; font-size: 0.75rem;
+  }
+  .conf-high { background: rgba(6,214,160,0.15); color: var(--green); }
+  .conf-med { background: rgba(255,209,102,0.15); color: var(--accent2); }
+
+  /* ── OWNER PANEL ── */
+  .owner-layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
+  .earnings-overview {
+    display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 24px;
+  }
+  .earn-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+  }
+  .earn-val { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 800; }
+  .earn-label { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+  .earn-change { font-size: 0.75rem; margin-top: 6px; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+
+  .chart-wrap {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    margin-bottom: 20px;
+  }
+  .chart-inner { height: 200px; }
+
+  .toggle-section { display: flex; flex-direction: column; gap: 12px; }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 18px;
+  }
+  .toggle-info .t-name { font-weight: 500; font-size: 0.9rem; }
+  .toggle-info .t-desc { font-size: 0.77rem; color: var(--muted); margin-top: 2px; }
+  .toggle {
+    position: relative; width: 46px; height: 26px;
+    background: var(--surface2); border-radius: 13px; cursor: pointer;
+    transition: background 0.25s; border: 1px solid var(--border); flex-shrink: 0;
+  }
+  .toggle.on { background: var(--green); border-color: var(--green); }
+  .toggle::after {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    transition: left 0.25s; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  }
+  .toggle.on::after { left: 23px; }
+
+  .booking-requests { margin-top: 18px; }
+  .req-item {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2); border-radius: 10px; padding: 12px 16px; margin-bottom: 8px;
+  }
+  .req-name { font-size: 0.87rem; font-weight: 500; }
+  .req-time { font-size: 0.76rem; color: var(--muted); }
+  .req-btns { display: flex; gap: 8px; }
+  .btn-accept {
+    background: rgba(6,214,160,0.15); color: var(--green);
+    border: 1px solid rgba(6,214,160,0.3); padding: 5px 12px;
+    border-radius: 6px; font-size: 0.77rem; cursor: pointer; font-family: 'DM Sans';
+    transition: all 0.2s;
+  }
+  .btn-accept:hover { background: rgba(6,214,160,0.3); }
+  .btn-decline {
+    background: rgba(239,71,111,0.1); color: var(--red);
+    border: 1px solid rgba(239,71,111,0.25); padding: 5px 12px;
+    border-radius: 6px; font-size: 0.77rem; cursor: pointer; font-family: 'DM Sans';
+    transition: all 0.2s;
+  }
+  .btn-decline:hover { background: rgba(239,71,111,0.2); }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed; bottom: 30px; right: 30px; z-index: 9999;
+    background: var(--surface); border: 1px solid var(--green);
+    color: var(--text); padding: 14px 20px; border-radius: 12px;
+    font-size: 0.88rem; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    transform: translateY(80px); opacity: 0; transition: all 0.3s;
+    max-width: 320px;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast .toast-title { font-weight: 600; color: var(--green); margin-bottom: 3px; }
+
+  /* ── MISC ── */
+  .chip-live {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 0.72rem; color: var(--green);
+    background: rgba(6,214,160,0.1); padding: 3px 9px; border-radius: 20px;
+    border: 1px solid rgba(6,214,160,0.2);
+  }
+  .section-head { margin-bottom: 22px; }
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+
+  /* responsive */
+  @media(max-width:900px) {
+    .booking-layout, .ai-layout, .owner-layout { grid-template-columns: 1fr; }
+    header { padding: 14px 20px; }
+    .hero { padding: 50px 20px 40px; }
+    .panel { padding: 0 20px 40px; }
+    .tabs-container { padding: 0 20px; }
+    .stats-strip { flex-direction: column; }
+    .stat { border-right: none; border-bottom: 1px solid var(--border); }
+    nav { display: none; }
+    .earnings-overview { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* kitchen colors */
+  .thumb-1 { background: linear-gradient(135deg,#1a1a2e,#16213e); }
+  .thumb-2 { background: linear-gradient(135deg,#0f2027,#203a43); }
+  .thumb-3 { background: linear-gradient(135deg,#1a0a00,#3d1500); }
+  .thumb-4 { background: linear-gradient(135deg,#0a1628,#1a3a5c); }
+
+  .kitchen-emoji { font-size: 3.5rem; opacity: 0.3; position: absolute; right: 14px; top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🔥</div>
+    Ghost<span>Kitchen</span> Grid
+  </div>
+  <div class="badge">OPEN INNOVATION 2025</div>
+  <nav>
+    <button class="active" onclick="showTab('discover',this)">🔍 Discover</button>
+    <button onclick="showTab('book',this)">📅 Book a Slot</button>
+    <button onclick="showTab('ai',this)">🤖 AI Scheduler</button>
+    <button onclick="showTab('owner',this)">👨‍🍳 Owner Dashboard</button>
+  </nav>
+</header>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-glow"></div>
+  <h1>Turning <em>idle kitchens</em><br/>into opportunity</h1>
+  <p>AI-powered marketplace that dynamically allocates idle commercial kitchen infrastructure to home chefs, cloud kitchen startups &amp; food entrepreneurs — by the hour.</p>
+  <div class="stats-strip">
+    <div class="stat"><div class="stat-num">8–14h</div><div class="stat-label">Avg. daily idle time per kitchen</div></div>
+    <div class="stat"><div class="stat-num">34,000+</div><div class="stat-label">Cloud kitchens in India</div></div>
+    <div class="stat"><div class="stat-num">94%</div><div class="stat-label">AI prediction confidence</div></div>
+    <div class="stat"><div class="stat-num">₹0 Capex</div><div class="stat-label">Required from food entrepreneurs</div></div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs-container">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('discover',null,this)"><span class="tab-dot"></span>Discover Kitchens</button>
+    <button class="tab-btn" onclick="showTab('book',null,this)"><span class="tab-dot"></span>Book a Slot</button>
+    <button class="tab-btn" onclick="showTab('ai',null,this)"><span class="tab-dot"></span>AI Scheduler</button>
+    <button class="tab-btn" onclick="showTab('owner',null,this)"><span class="tab-dot"></span>Kitchen Owner</button>
+  </div>
+</div>
+
+<!-- ───────────── DISCOVER PANEL ───────────── -->
+<div class="panel active" id="panel-discover">
+  <div class="filter-bar">
+    <span class="filter-label">🔎 Filter by:</span>
+    <select onchange="filterKitchens()" id="filterArea">
+      <option value="">All Areas</option>
+      <option>Koramangala</option>
+      <option>Indiranagar</option>
+      <option>HSR Layout</option>
+      <option>Whitefield</option>
+    </select>
+    <select onchange="filterKitchens()" id="filterType">
+      <option value="">All Types</option>
+      <option>Restaurant</option>
+      <option>Hotel</option>
+      <option>Bakery</option>
+      <option>Cloud Kitchen</option>
+    </select>
+    <select onchange="filterKitchens()" id="filterEquip">
+      <option value="">Any Equipment</option>
+      <option>Tandoor</option>
+      <option>Deck Oven</option>
+      <option>Blast Chiller</option>
+      <option>Combi Oven</option>
+    </select>
+    <span class="chip-live"><span class="pulse"></span>Live availability</span>
+  </div>
+  <div class="kitchen-grid" id="kitchenGrid"></div>
+</div>
+
+<!-- ───────────── BOOK PANEL ───────────── -->
+<div class="panel" id="panel-book">
+  <div class="booking-layout">
+    <div>
+      <div class="section-head">
+        <div class="section-title">Select Kitchen &amp; Time Slots</div>
+        <div class="section-sub">Click green slots to build your booking. Price auto-updates.</div>
+      </div>
+      <div class="kitchen-selector" id="kitchenSelector"></div>
+      <div class="slot-grid-wrap">
+        <div class="slot-day-header">
+          <div></div>
+          <div id="dayLabel0"></div>
+          <div id="dayLabel1"></div>
+          <div id="dayLabel2"></div>
+        </div>
+        <div id="slotGrid"></div>
+      </div>
+    </div>
+    <div>
+      <div class="booking-summary">
+        <div class="section-title" style="margin-bottom:16px;">Booking Summary</div>
+        <div class="sum-row">
+          <span class="sum-label">Kitchen</span>
+          <span class="sum-val" id="sumKitchen">—</span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-label">Rate</span>
+          <span class="sum-val" id="sumRate">—</span>
+        </div>
+        <div style="margin:12px 0 4px;font-size:0.78rem;color:var(--muted);">Selected slots</div>
+        <div class="selected-slots-list" id="selectedSlotsList"><span style="color:var(--muted);font-size:0.82rem;">No slots selected</span></div>
+        <div class="sum-row">
+          <span class="sum-label">Duration</span>
+          <span class="sum-val" id="sumDuration">0 hrs</span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-label">Platform fee (13%)</span>
+          <span class="sum-val" id="sumFee">₹0</span>
+        </div>
+        <div class="sum-row total">
+          <span class="sum-label">Total</span>
+          <span class="sum-val highlight" id="sumTotal">₹0</span>
+        </div>
+        <div style="margin-top:12px;font-size:0.78rem;color:var(--muted);">Pay via</div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:0.8rem;" onclick="selectPay(this,'UPI')">📱 UPI</button>
+          <button style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:0.8rem;" onclick="selectPay(this,'Card')">💳 Card</button>
+          <button style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:0.8rem;" onclick="selectPay(this,'Wallet')">👛 Wallet</button>
+        </div>
+        <button class="btn-confirm" id="confirmBtn" disabled onclick="confirmBooking()">Confirm Booking</button>
+        <div style="text-align:center;font-size:0.73rem;color:var(--muted);margin-top:10px;">🔒 FSSAI verified · Insured · Instant OTP access</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── AI PANEL ───────────── -->
+<div class="panel" id="panel-ai">
+  <div class="ai-layout">
+    <div>
+      <div class="section-head">
+        <div class="section-title">🤖 Idle Window Predictions</div>
+        <div class="section-sub">ML model (XGBoost) trained on POS data · Next 48 hours · Bengaluru</div>
+      </div>
+      <div id="predictionCards"></div>
+      <div class="chart-wrap" style="margin-top:4px;">
+        <div style="font-size:0.85rem;font-weight:600;margin-bottom:14px;">Confidence over next 24 hours — Spice Route Restaurant</div>
+        <div class="chart-inner"><canvas id="aiChart"></canvas></div>
+      </div>
+    </div>
+    <div>
+      <div class="revenue-sim">
+        <div style="font-size:0.95rem;font-weight:600;margin-bottom:4px;">💰 Revenue Impact Simulator</div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:16px;">Drag to see how idle hours convert to income</div>
+        <div class="slider-wrap">
+          <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);margin-bottom:6px;">
+            <span>Idle hrs/day</span><span id="sliderVal">4 hrs</span>
+          </div>
+          <input type="range" min="1" max="14" value="4" id="revenueSlider" oninput="updateRevSim(this.value)"/>
+          <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--muted);margin-top:4px;"><span>1h</span><span>14h</span></div>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;">Avg rate: ₹220/hr · 85% occupancy assumed</div>
+        <div class="rev-display">
+          <div class="rev-big" id="revDay">₹748</div>
+          <div class="rev-sub">per day</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;text-align:center;">
+            <div style="font-family:'Syne',sans-serif;font-size:1.15rem;font-weight:700;color:var(--accent2);" id="revMonth">₹22,440</div>
+            <div style="font-size:0.7rem;color:var(--muted);">per month</div>
+          </div>
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;text-align:center;">
+            <div style="font-family:'Syne',sans-serif;font-size:1.15rem;font-weight:700;color:var(--green);" id="revYear">₹2.7L</div>
+            <div style="font-size:0.7rem;color:var(--muted);">per year</div>
+          </div>
+        </div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;margin-top:16px;">
+        <div style="font-size:0.9rem;font-weight:600;margin-bottom:12px;">Model Stats</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span style="color:var(--muted);">Algorithm</span><span>XGBoost (gradient boost)</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span style="color:var(--muted);">Training data</span><span>90-day POS history</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span style="color:var(--muted);">Holdout accuracy</span><span style="color:var(--green);">87%</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span style="color:var(--muted);">Listing threshold</span><span>≥ 75% confidence</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span style="color:var(--muted);">Prediction window</span><span>4–48 hrs ahead</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── OWNER PANEL ───────────── -->
+<div class="panel" id="panel-owner">
+  <div class="owner-layout">
+    <div>
+      <div class="section-head">
+        <div class="section-title">Owner Dashboard — Spice Route Restaurant</div>
+        <div class="section-sub">Koramangala · FSSAI: 11223344556677 · Smart lock: Connected ✓</div>
+      </div>
+      <div class="earnings-overview">
+        <div class="earn-card">
+          <div class="earn-val" style="color:var(--accent2);">₹41,200</div>
+          <div class="earn-label">Monthly Earnings</div>
+          <div class="earn-change pos">↑ 23% vs last month</div>
+        </div>
+        <div class="earn-card">
+          <div class="earn-val" style="color:var(--green);">71%</div>
+          <div class="earn-label">Utilisation Rate</div>
+          <div class="earn-change pos">↑ 12 pts improvement</div>
+        </div>
+        <div class="earn-card">
+          <div class="earn-val" style="color:var(--blue);">186</div>
+          <div class="earn-label">Bookings This Month</div>
+          <div class="earn-change pos">↑ 34 more than last month</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <div style="font-size:0.85rem;font-weight:600;margin-bottom:14px;">Daily earnings — Last 14 days (₹)</div>
+        <div class="chart-inner"><canvas id="earningsChart"></canvas></div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;">
+        <div style="font-size:0.9rem;font-weight:600;margin-bottom:4px;">Upcoming Bookings</div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Auto-accepted via AI verification</div>
+        <div id="upcomingBookings"></div>
+      </div>
+    </div>
+    <div>
+      <div class="toggle-section">
+        <div style="font-size:0.95rem;font-weight:600;margin-bottom:4px;">AI Settings</div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="t-name">🤖 AI Auto-Detect Idle Windows</div>
+            <div class="t-desc">Let AI scan POS data and auto-list available slots</div>
+          </div>
+          <div class="toggle on" id="toggle-autodetect" onclick="toggleSwitch('autodetect')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="t-name">✅ Auto-Accept Verified Chefs</div>
+            <div class="t-desc">Skip manual review for FSSAI-verified renters</div>
+          </div>
+          <div class="toggle on" id="toggle-autoaccept" onclick="toggleSwitch('autoaccept')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="t-name">🔒 Smart Lock Integration</div>
+            <div class="t-desc">Auto-grant OTP access at booking start time</div>
+          </div>
+          <div class="toggle on" id="toggle-smartlock" onclick="toggleSwitch('smartlock')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="t-name">🛡️ Insurance Coverage</div>
+            <div class="t-desc">3% coverage on every booking via partner insurer</div>
+          </div>
+          <div class="toggle on" id="toggle-insurance" onclick="toggleSwitch('insurance')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="t-name">📊 Premium Analytics</div>
+            <div class="t-desc">Revenue forecasting &amp; peak demand insights</div>
+          </div>
+          <div class="toggle" id="toggle-analytics" onclick="toggleSwitch('analytics')"></div>
+        </div>
+      </div>
+      <div class="booking-requests" style="margin-top:20px;">
+        <div style="font-size:0.9rem;font-weight:600;margin-bottom:12px;">Pending Requests</div>
+        <div id="pendingRequests"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast">
+  <div class="toast-title" id="toastTitle">✅ Booking Confirmed!</div>
+  <div id="toastMsg">Your OTP access code has been sent via SMS.</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+const kitchens = [
+  {
+    id:1, name:'Spice Route Restaurant', area:'Koramangala', type:'Restaurant',
+    rate:220, rating:4.8, reviews:124, thumb:'thumb-1',
+    equipment:['Commercial Range','Tandoor','Blast Chiller','Prep Stations'],
+    avail:'2 PM – 7 PM today', emoji:'🍛', capacity:8,
+    owner:'Rajesh Kumar'
+  },
+  {
+    id:2, name:'The Lemon Leaf Hotel Kitchen', area:'Indiranagar', type:'Hotel',
+    rate:280, rating:4.6, reviews:87, thumb:'thumb-2',
+    equipment:['Combi Oven','Cold Storage','Salamander','Deck Oven'],
+    avail:'10 PM – 6 AM', emoji:'🍽️', capacity:10,
+    owner:'Priya Nair'
+  },
+  {
+    id:3, name:'Golden Crumb Bakery', area:'HSR Layout', type:'Bakery',
+    rate:160, rating:4.9, reviews:203, thumb:'thumb-3',
+    equipment:['Deck Oven','Spiral Mixer','Proofer','Bread Slicer'],
+    avail:'1 PM – 5 PM today', emoji:'🥐', capacity:4,
+    owner:'Meera Iyer'
+  },
+  {
+    id:4, name:'Nimbus Cloud Kitchen', area:'Whitefield', type:'Cloud Kitchen',
+    rate:200, rating:4.5, reviews:56, thumb:'thumb-4',
+    equipment:['Induction Range','Exhaust Hood','Walk-in Cooler','Food Warmer'],
+    avail:'11 AM – 4 PM tomorrow', emoji:'☁️', capacity:6,
+    owner:'Aditya Sharma'
+  }
+];
+
+const timeSlots = [
+  '6 AM','7 AM','8 AM','9 AM','10 AM','11 AM',
+  '12 PM','1 PM','2 PM','3 PM','4 PM','5 PM',
+  '6 PM','7 PM','8 PM','9 PM','10 PM','11 PM'
+];
+
+// pre-defined slot states per kitchen per day: 'available','booked','unavailable'
+const slotStates = {
+  1: {
+    0: ['unavailable','unavailable','unavailable','unavailable','booked','booked','booked','booked','available','available','available','available','available','booked','booked','unavailable','unavailable','unavailable'],
+    1: ['unavailable','unavailable','unavailable','unavailable','available','available','booked','booked','booked','available','available','available','booked','booked','available','available','unavailable','unavailable'],
+    2: ['unavailable','unavailable','unavailable','unavailable','available','available','available','booked','booked','booked','available','available','available','available','booked','unavailable','unavailable','unavailable']
+  },
+  2: {
+    0: ['booked','booked','booked','booked','unavailable','unavailable','unavailable','available','available','available','available','booked','booked','booked','booked','available','available','available'],
+    1: ['booked','booked','booked','available','available','available','available','available','booked','booked','booked','booked','available','available','available','available','booked','booked'],
+    2: ['available','available','booked','booked','booked','booked','available','available','available','available','booked','booked','booked','booked','available','available','booked','booked']
+  },
+  3: {
+    0: ['booked','booked','booked','booked','booked','available','available','available','available','booked','booked','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable'],
+    1: ['available','available','booked','booked','booked','available','available','booked','booked','booked','booked','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable'],
+    2: ['booked','available','available','available','booked','booked','booked','available','available','available','booked','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable','unavailable']
+  },
+  4: {
+    0: ['unavailable','unavailable','unavailable','booked','available','available','available','available','booked','booked','booked','available','available','booked','booked','available','available','unavailable'],
+    1: ['unavailable','unavailable','available','available','booked','booked','booked','available','available','available','booked','booked','available','available','booked','booked','unavailable','unavailable'],
+    2: ['unavailable','available','available','available','available','booked','booked','booked','available','available','available','booked','booked','booked','available','available','available','unavailable']
+  }
+};
+
+const predictions = [
+  { kitchen:'Spice Route Restaurant', area:'Koramangala', window:'2:00 PM – 7:30 PM', confidence:94, type:'Restaurant' },
+  { kitchen:'Lemon Leaf Hotel Kitchen', area:'Indiranagar', window:'10:30 PM – 6:00 AM', confidence:88, type:'Hotel' },
+  { kitchen:'Golden Crumb Bakery', area:'HSR Layout', window:'1:00 PM – 5:00 PM', confidence:81, type:'Bakery' },
+  { kitchen:'Nimbus Cloud Kitchen', area:'Whitefield', window:'11:00 AM – 4:30 PM', confidence:76, type:'Cloud Kitchen' }
+];
+
+const upcomingBookings = [
+  { name:'Ananya Krishnan', purpose:'Cloud kitchen startup', time:'Today 2 PM – 5 PM', hrs:3, total:'₹660', verified:true },
+  { name:'Rohit Menon', purpose:'Food content creator', time:'Today 5 PM – 7 PM', hrs:2, total:'₹440', verified:true },
+  { name:'Kulinarija Events', purpose:'Catering overflow', time:'Tomorrow 3 PM – 8 PM', hrs:5, total:'₹1,100', verified:true }
+];
+
+const pendingRequests = [
+  { name:'Preethi Subramanian', use:'Home chef – tiffin service', time:'Thu 10 AM – 1 PM', rating:'New user' },
+  { name:'Naveen Gowda', use:'Culinary student practice', time:'Fri 2 PM – 4 PM', rating:'⭐ 4.7 (12 bookings)' }
+];
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let selectedKitchenId = 1;
+let selectedSlots = [];  // {day, slotIdx, time}
+let selectedPayMethod = null;
+let aiChartInstance = null;
+let earningsChartInstance = null;
+
+// ═══════════════════════════════════════════
+// TAB MANAGEMENT
+// ═══════════════════════════════════════════
+function showTab(tab, navBtn, tabBtn) {
+  // hide all panels
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+  // nav buttons
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  // tab buttons
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  if(tabBtn) tabBtn.classList.add('active');
+
+  if(tab==='book') buildBookingPanel();
+  if(tab==='ai') buildAIPanel();
+  if(tab==='owner') buildOwnerPanel();
+}
+
+// ═══════════════════════════════════════════
+// DISCOVER
+// ═══════════════════════════════════════════
+function renderKitchens(list) {
+  const grid = document.getElementById('kitchenGrid');
+  grid.innerHTML = '';
+  list.forEach(k => {
+    const card = document.createElement('div');
+    card.className = 'k-card';
+    card.innerHTML = `
+      <div class="k-thumb ${k.thumb}">
+        <span class="kitchen-emoji">${k.emoji}</span>
+        <span class="k-type-badge">${k.type}</span>
+      </div>
+      <div class="k-body">
+        <div class="k-header">
+          <div class="k-name">${k.name}</div>
+          <div class="k-rating">★ ${k.rating} <span style="color:var(--muted)">(${k.reviews})</span></div>
+        </div>
+        <div class="k-area">📍 ${k.area} · Cap. ${k.capacity} pax · Owner: ${k.owner}</div>
+        <div class="fssai-badge">✓ FSSAI Verified</div>
+        <div class="k-equipment">${k.equipment.map(e=>`<span class="eq-badge">${e}</span>`).join('')}</div>
+        <div class="k-footer">
+          <div>
+            <div class="k-price">₹${k.rate}<span>/hr</span></div>
+            <div class="k-avail"><span class="pulse"></span>${k.avail}</div>
+          </div>
+          <button class="btn-book" onclick="quickBook(${k.id})">Book Now</button>
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+function filterKitchens() {
+  const area = document.getElementById('filterArea').value;
+  const type = document.getElementById('filterType').value;
+  const equip = document.getElementById('filterEquip').value;
+  const filtered = kitchens.filter(k => {
+    if(area && k.area !== area) return false;
+    if(type && k.type !== type) return false;
+    if(equip && !k.equipment.some(e => e.toLowerCase().includes(equip.toLowerCase()))) return false;
+    return true;
+  });
+  renderKitchens(filtered);
+}
+
+function quickBook(id) {
+  selectedKitchenId = id;
+  selectedSlots = [];
+  // find tab btn
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  showTab('book', null, tabBtns[1]);
+  buildBookingPanel();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════
+// BOOKING
+// ═══════════════════════════════════════════
+function buildBookingPanel() {
+  // selector
+  const sel = document.getElementById('kitchenSelector');
+  sel.innerHTML = '';
+  kitchens.forEach(k => {
+    const btn = document.createElement('div');
+    btn.className = 'ks-item' + (k.id===selectedKitchenId?' selected':'');
+    btn.textContent = `${k.emoji} ${k.name}`;
+    btn.onclick = () => { selectedKitchenId = k.id; selectedSlots = []; buildBookingPanel(); };
+    sel.appendChild(btn);
+  });
+
+  // day labels
+  const days = ['Today','Tomorrow','Day +2'];
+  days.forEach((d,i) => document.getElementById('dayLabel'+i).textContent = d);
+
+  // slot grid
+  const grid = document.getElementById('slotGrid');
+  grid.innerHTML = '';
+  const states = slotStates[selectedKitchenId];
+  timeSlots.forEach((t, si) => {
+    const row = document.createElement('div');
+    row.className = 'slot-row';
+    row.innerHTML = `<div class="slot-time">${t}</div>`;
+    [0,1,2].forEach(day => {
+      const state = states[day][si];
+      const btn = document.createElement('button');
+      btn.className = 'slot ' + state;
+      const isSelected = selectedSlots.some(s => s.day===day && s.slotIdx===si);
+      if(isSelected) btn.className = 'slot selected-slot';
+      if(state==='available' || isSelected) {
+        btn.textContent = state==='booked'?'Booked':'Available';
+        if(isSelected) btn.textContent = '✓ Selected';
+        btn.onclick = () => toggleSlot(day, si, t, btn);
+      } else if(state==='booked') {
+        btn.textContent = 'Booked';
+      } else {
+        btn.textContent = '';
+      }
+      row.appendChild(btn);
+    });
+    grid.appendChild(row);
+  });
+
+  updateSummary();
+}
+
+function toggleSlot(day, si, time, btn) {
+  const idx = selectedSlots.findIndex(s => s.day===day && s.slotIdx===si);
+  if(idx > -1) {
+    selectedSlots.splice(idx, 1);
+    btn.className = 'slot available';
+    btn.textContent = 'Available';
+  } else {
+    selectedSlots.push({day, slotIdx:si, time, label: ['Today','Tomorrow','Day +2'][day]});
+    btn.className = 'slot selected-slot';
+    btn.textContent = '✓ Selected';
+  }
+  updateSummary();
+}
+
+function updateSummary() {
+  const k = kitchens.find(x => x.id===selectedKitchenId);
+  document.getElementById('sumKitchen').textContent = k.name;
+  document.getElementById('sumRate').textContent = `₹${k.rate}/hr`;
+
+  const n = selectedSlots.length;
+  const subtotal = n * k.rate;
+  const fee = Math.round(subtotal * 0.13);
+  const total = subtotal + fee;
+
+  document.getElementById('sumDuration').textContent = n + ' hr' + (n!==1?'s':'');
+  document.getElementById('sumFee').textContent = '₹' + fee;
+  document.getElementById('sumTotal').textContent = '₹' + total.toLocaleString('en-IN');
+
+  const list = document.getElementById('selectedSlotsList');
+  if(n===0) { list.innerHTML='<span style="color:var(--muted);font-size:0.82rem;">No slots selected</span>'; }
+  else {
+    list.innerHTML = selectedSlots.map((s,i) =>
+      `<span class="slot-pill">${s.label} ${s.time} <button onclick="removeSlot(${i})">✕</button></span>`
+    ).join('');
+  }
+
+  document.getElementById('confirmBtn').disabled = n===0;
+}
+
+function removeSlot(i) {
+  const s = selectedSlots[i];
+  selectedSlots.splice(i, 1);
+  buildBookingPanel();
+}
+
+function selectPay(btn, method) {
+  document.querySelectorAll('#panel-book .sum-row + div button').forEach(b => {
+    b.style.borderColor = 'var(--border)'; b.style.color = 'var(--text)';
+  });
+  btn.style.borderColor = 'var(--accent)'; btn.style.color = 'var(--accent)';
+  selectedPayMethod = method;
+}
+
+function confirmBooking() {
+  if(selectedSlots.length===0) return;
+  const k = kitchens.find(x => x.id===selectedKitchenId);
+  const n = selectedSlots.length;
+  const total = n * k.rate + Math.round(n * k.rate * 0.13);
+
+  // Mark slots as booked
+  selectedSlots.forEach(s => { slotStates[k.id][s.day][s.slotIdx] = 'booked'; });
+  selectedSlots = [];
+
+  showToast('✅ Booking Confirmed!', `${k.name} · ₹${total.toLocaleString('en-IN')} · OTP access code sent via SMS`);
+  buildBookingPanel();
+}
+
+// ═══════════════════════════════════════════
+// AI SCHEDULER
+// ═══════════════════════════════════════════
+function buildAIPanel() {
+  // prediction cards
+  const container = document.getElementById('predictionCards');
+  container.innerHTML = '';
+  predictions.forEach(p => {
+    const conf = p.confidence;
+    const cls = conf>=85 ? 'conf-high' : 'conf-med';
+    const card = document.createElement('div');
+    card.className = 'prediction-card';
+    card.innerHTML = `
+      <div class="pred-kitchen">${p.kitchen}</div>
+      <div class="pred-window">📍 ${p.area} · Predicted idle: ${p.window}</div>
+      <div class="conf-indicator">
+        <div style="flex:1;height:8px;background:var(--surface2);border-radius:4px;overflow:hidden;">
+          <div style="height:100%;width:${conf}%;background:${conf>=85?'var(--green)':'var(--accent2)'};border-radius:4px;transition:width 1s ease;"></div>
+        </div>
+        <span class="conf-chip ${cls}">${conf}% confidence</span>
+      </div>`;
+    container.appendChild(card);
+  });
+
+  // AI chart
+  if(aiChartInstance) aiChartInstance.destroy();
+  const labels = ['6AM','8AM','10AM','12PM','2PM','4PM','6PM','8PM','10PM'];
+  const data = [12,18,72,68,94,91,87,22,15];
+  const ctx = document.getElementById('aiChart').getContext('2d');
+  aiChartInstance = new Chart(ctx, {
+    type:'line',
+    data: {
+      labels,
+      datasets:[{
+        label:'Idle Confidence %',
+        data,
+        borderColor:'#FF6B35',
+        backgroundColor:'rgba(255,107,53,0.1)',
+        fill:true,
+        tension:0.4,
+        pointBackgroundColor:'#FF6B35',
+        pointRadius:4
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{
+        backgroundColor:'#111318', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        callbacks:{ label: c => `Confidence: ${c.raw}%` }
+      }},
+      scales:{
+        y:{ min:0, max:100, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#7A8099',callback:v=>v+'%'} },
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#7A8099'} }
+      }
+    }
+  });
+
+  updateRevSim(document.getElementById('revenueSlider').value);
+}
+
+function updateRevSim(val) {
+  val = parseInt(val);
+  document.getElementById('sliderVal').textContent = val + ' hrs';
+  const daily = Math.round(val * 220 * 0.85);
+  const monthly = daily * 30;
+  document.getElementById('revDay').textContent = '₹' + daily.toLocaleString('en-IN');
+  document.getElementById('revMonth').textContent = '₹' + monthly.toLocaleString('en-IN');
+  const yearly = monthly * 12;
+  const yrLabel = yearly >= 100000 ? `₹${(yearly/100000).toFixed(1)}L` : '₹'+yearly.toLocaleString('en-IN');
+  document.getElementById('revYear').textContent = yrLabel;
+}
+
+// ═══════════════════════════════════════════
+// OWNER DASHBOARD
+// ═══════════════════════════════════════════
+function buildOwnerPanel() {
+  // earnings chart
+  if(earningsChartInstance) earningsChartInstance.destroy();
+  const labels = Array.from({length:14},(_,i)=>`Apr ${14+i}`);
+  const data = [820,1640,1200,2050,980,1780,2400,1550,2200,1900,2780,2100,3200,2850];
+  const ctx2 = document.getElementById('earningsChart').getContext('2d');
+  earningsChartInstance = new Chart(ctx2, {
+    type:'bar',
+    data:{
+      labels,
+      datasets:[{
+        label:'Earnings ₹',
+        data,
+        backgroundColor: data.map(d=>d>2000?'rgba(255,107,53,0.75)':'rgba(255,107,53,0.35)'),
+        borderRadius:6,
+        hoverBackgroundColor:'rgba(255,107,53,0.9)'
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{
+        backgroundColor:'#111318', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        callbacks:{ label: c => `₹${c.raw.toLocaleString('en-IN')}` }
+      }},
+      scales:{
+        y:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#7A8099',callback:v=>'₹'+v} },
+        x:{ grid:{display:false}, ticks:{color:'#7A8099'} }
+      }
+    }
+  });
+
+  // upcoming bookings
+  const ub = document.getElementById('upcomingBookings');
+  ub.innerHTML = upcomingBookings.map(b => `
+    <div class="req-item">
+      <div>
+        <div class="req-name">${b.name} ${b.verified?'<span style="font-size:0.7rem;color:var(--green)">✓ Verified</span>':''}</div>
+        <div class="req-time">${b.purpose} · ${b.time} · ${b.hrs} hrs · ${b.total}</div>
+      </div>
+      <span class="chip-live" style="font-size:0.73rem;">Confirmed</span>
+    </div>`).join('');
+
+  // pending
+  const pr = document.getElementById('pendingRequests');
+  pr.innerHTML = pendingRequests.map((r,i) => `
+    <div class="req-item" id="req-${i}">
+      <div>
+        <div class="req-name">${r.name}</div>
+        <div class="req-time">${r.use} · ${r.time} · ${r.rating}</div>
+      </div>
+      <div class="req-btns">
+        <button class="btn-accept" onclick="handleRequest(${i},'accept')">Accept</button>
+        <button class="btn-decline" onclick="handleRequest(${i},'decline')">Decline</button>
+      </div>
+    </div>`).join('');
+}
+
+function handleRequest(i, action) {
+  const el = document.getElementById('req-'+i);
+  const r = pendingRequests[i];
+  if(action==='accept') {
+    el.innerHTML = `<div><div class="req-name">${r.name}</div><div class="req-time">${r.use} · ${r.time}</div></div><span class="chip-live">✓ Accepted</span>`;
+    showToast('✅ Request Accepted', `${r.name} has been notified. OTP will be sent at booking time.`);
+  } else {
+    el.style.opacity='0.4';
+    el.querySelector('.req-btns').innerHTML='<span style="font-size:0.78rem;color:var(--muted);">Declined</span>';
+  }
+}
+
+function toggleSwitch(id) {
+  const el = document.getElementById('toggle-'+id);
+  el.classList.toggle('on');
+  const isOn = el.classList.contains('on');
+  const labels = {
+    autodetect: ['AI Auto-Detect turned ON','AI Auto-Detect turned OFF'],
+    autoaccept: ['Auto-Accept enabled','Auto-Accept disabled'],
+    smartlock: ['Smart Lock active','Smart Lock disabled'],
+    insurance: ['Insurance coverage active','Insurance coverage disabled'],
+    analytics: ['Premium Analytics enabled','Analytics disabled']
+  };
+  showToast(isOn?labels[id][0]:labels[id][1], isOn?'Your settings have been saved.':'This feature has been disabled.', isOn?'var(--green)':'var(--accent2)');
+}
+
+// ═══════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════
+function showToast(title, msg, color='var(--green)') {
+  const t = document.getElementById('toast');
+  const tt = document.getElementById('toastTitle');
+  const tm = document.getElementById('toastMsg');
+  t.style.borderColor = color;
+  tt.style.color = color;
+  tt.textContent = title;
+  tm.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+renderKitchens(kitchens);
+buildBookingPanel();
+</script>
+</body>
+</html>
